@@ -628,6 +628,7 @@ void CUDAMiner::compileKernel(uint64_t period_seed, uint64_t dag_elms, CUmodule&
 #endif
                 compiled->mangledName = mangledName;
                 NVRTC_SAFE_CALL(nvrtcDestroyProgram(&prog));
+                prog = nullptr;  // The catch block must not destroy it again
             }
         }
         // Immutable once mangledName is set.
