@@ -18,6 +18,9 @@ along with firominer.  If not, see <http://www.gnu.org/licenses/>.
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <memory>
+#include <mutex>
+#include <tuple>
 
 #include <nvrtc.h>
 
@@ -39,6 +42,32 @@ struct CUDAChannel : public LogChannel
     static const int verbosity = 2;
 };
 #define cudalog clog(CUDAChannel)
+
+namespace
+{
+// FiroPoW changes its program every block, and identical GPUs would otherwise
+// each compile the same kernel. Compile once per (period, DAG size, arch).
+struct CompiledKernel
+{
+    std::mutex mutex;  // Held while compiling, so other GPUs wait instead of duplicating work
+    std::vector<char> ptx;
+    std::string mangledName;
+};
+std::mutex s_compiledKernelsMutex;
+std::map<std::tuple<uint64_t, uint64_t, int>, std::shared_ptr<CompiledKernel>> s_compiledKernels;
+
+std::shared_ptr<CompiledKernel> compiledKernelEntry(uint64_t period, uint64_t dagElements, int arch)
+{
+    std::scoped_lock l(s_compiledKernelsMutex);
+    // Keys sort by period first; miners only need the current and next period.
+    while (!s_compiledKernels.empty() && std::get<0>(s_compiledKernels.begin()->first) + 1 < period)
+        s_compiledKernels.erase(s_compiledKernels.begin());
+    auto& entry = s_compiledKernels[{period, dagElements, arch}];
+    if (!entry)
+        entry = std::make_shared<CompiledKernel>();
+    return entry;
+}
+}  // namespace
 
 CUDAMiner::CUDAMiner(unsigned _index, CUSettings _settings, DeviceDescriptor& _device)
   : Miner("cuda-", _index),
@@ -511,16 +540,9 @@ void CUDAMiner::compileKernel(uint64_t period_seed, uint64_t dag_elms, CUmodule&
     CUmodule newModule = nullptr;
     const int deviceArch = m_deviceDescriptor.cuComputeMajor * 10 + m_deviceDescriptor.cuComputeMinor;
     int compileArch = deviceArch;
+    bool reused = true;
     try
     {
-        NVRTC_SAFE_CALL(nvrtcCreateProgram(&prog,  // prog
-            text.c_str(),                          // buffer
-            tmpDir.c_str(),                        // name
-            0,                                     // numHeaders
-            NULL,                                  // headers
-            NULL));                                // includeNames
-
-        NVRTC_SAFE_CALL(nvrtcAddNameExpression(prog, name));
 #if CUDA_VERSION >= 11020
         int numArchs = 0;
         NVRTC_SAFE_CALL(nvrtcGetNumSupportedArchs(&numArchs));
@@ -550,36 +572,66 @@ void CUDAMiner::compileKernel(uint64_t period_seed, uint64_t dag_elms, CUmodule&
 #endif
         compileArch = std::min(deviceArch, maxSupportedArch);
 #endif
-        std::string op_arch = "--gpu-architecture=compute_" + to_string(compileArch);
-        std::string op_dag = "-DPROGPOW_DAG_ELEMENTS=" + to_string(dag_elms);
-
-        const char* opts[] = {
-            op_arch.c_str(),
-            op_dag.c_str(),
-#ifdef DEV_BUILD
-            "-lineinfo",
-#endif
-        };
-        nvrtcResult compileResult = nvrtcCompileProgram(prog,  // prog
-            sizeof(opts) / sizeof(opts[0]),                    // numOptions
-            opts);                                             // options
-#ifdef DEV_BUILD
-        if (g_logOptions & LOG_COMPILE)
+        const auto compiled = compiledKernelEntry(period_seed, dag_elms, compileArch);
         {
-            // Obtain compilation log from the program.
-            size_t logSize;
-            NVRTC_SAFE_CALL(nvrtcGetProgramLogSize(prog, &logSize));
-            std::vector<char> log(logSize);
-            NVRTC_SAFE_CALL(nvrtcGetProgramLog(prog, log.data()));
-            cudalog << "Compile log: " << log.data();
-        }
+            std::scoped_lock compileLock(compiled->mutex);
+            // Still empty after a failed compile, so the next GPU retries.
+            if (compiled->mangledName.empty())
+            {
+                reused = false;
+                NVRTC_SAFE_CALL(nvrtcCreateProgram(&prog,  // prog
+                    text.c_str(),                          // buffer
+                    tmpDir.c_str(),                        // name
+                    0,                                     // numHeaders
+                    NULL,                                  // headers
+                    NULL));                                // includeNames
+
+                NVRTC_SAFE_CALL(nvrtcAddNameExpression(prog, name));
+                std::string op_arch = "--gpu-architecture=compute_" + to_string(compileArch);
+                std::string op_dag = "-DPROGPOW_DAG_ELEMENTS=" + to_string(dag_elms);
+
+                const char* opts[] = {
+                    op_arch.c_str(),
+                    op_dag.c_str(),
+#ifdef DEV_BUILD
+                    "-lineinfo",
 #endif
-        NVRTC_SAFE_CALL(compileResult);
-        // Obtain PTX from the program.
-        size_t ptxSize;
-        NVRTC_SAFE_CALL(nvrtcGetPTXSize(prog, &ptxSize));
-        std::vector<char> ptx(ptxSize);
-        NVRTC_SAFE_CALL(nvrtcGetPTX(prog, ptx.data()));
+                };
+                nvrtcResult compileResult = nvrtcCompileProgram(prog,  // prog
+                    sizeof(opts) / sizeof(opts[0]),                    // numOptions
+                    opts);                                             // options
+#ifdef DEV_BUILD
+                if (g_logOptions & LOG_COMPILE)
+                {
+                    // Obtain compilation log from the program.
+                    size_t logSize;
+                    NVRTC_SAFE_CALL(nvrtcGetProgramLogSize(prog, &logSize));
+                    std::vector<char> log(logSize);
+                    NVRTC_SAFE_CALL(nvrtcGetProgramLog(prog, log.data()));
+                    cudalog << "Compile log: " << log.data();
+                }
+#endif
+                NVRTC_SAFE_CALL(compileResult);
+                // Obtain PTX from the program.
+                size_t ptxSize;
+                NVRTC_SAFE_CALL(nvrtcGetPTXSize(prog, &ptxSize));
+                compiled->ptx.resize(ptxSize);
+                NVRTC_SAFE_CALL(nvrtcGetPTX(prog, compiled->ptx.data()));
+                // Find the mangled name
+                const char* mangledName;
+                NVRTC_SAFE_CALL(nvrtcGetLoweredName(prog, name, &mangledName));
+#ifdef DEV_BUILD
+                if (g_logOptions & LOG_COMPILE)
+                {
+                    cudalog << "Mangled name: " << mangledName;
+                }
+#endif
+                compiled->mangledName = mangledName;
+                NVRTC_SAFE_CALL(nvrtcDestroyProgram(&prog));
+            }
+        }
+        // Immutable once mangledName is set.
+        const std::vector<char>& ptx = compiled->ptx;
         // Load the generated PTX and get a handle to the kernel.
 #ifdef DEV_BUILD
         if (g_logOptions & LOG_COMPILE)
@@ -603,24 +655,13 @@ void CUDAMiner::compileKernel(uint64_t period_seed, uint64_t dag_elms, CUmodule&
 #else
         CU_SAFE_CALL(cuModuleLoadData(&newModule, ptx.data()));
 #endif
-        // Find the mangled name
-        const char* mangledName;
-        NVRTC_SAFE_CALL(nvrtcGetLoweredName(prog, name, &mangledName));
-#ifdef DEV_BUILD
-        if (g_logOptions & LOG_COMPILE)
-        {
-            cudalog << "Mangled name: " << mangledName;
-        }
-#endif
         CUfunction newKernel;
-        CU_SAFE_CALL(cuModuleGetFunction(&newKernel, newModule, mangledName));
+        CU_SAFE_CALL(cuModuleGetFunction(&newKernel, newModule, compiled->mangledName.c_str()));
         if (module)
             CU_SAFE_CALL(cuModuleUnload(module));
         module = newModule;
         newModule = nullptr;
         kernel = newKernel;
-
-        NVRTC_SAFE_CALL(nvrtcDestroyProgram(&prog));
     }
     catch (...)
     {
@@ -631,7 +672,8 @@ void CUDAMiner::compileKernel(uint64_t period_seed, uint64_t dag_elms, CUmodule&
         throw;
     }
 
-    cudalog << "Pre-compiled period " << period_seed << " CUDA ProgPow kernel for compute_" << compileArch;
+    cudalog << (reused ? "Reused shared period " : "Pre-compiled period ") << period_seed
+            << " CUDA ProgPow kernel for compute_" << compileArch;
 }
 
 bool CUDAMiner::search(uint8_t const* header, uint64_t target, uint64_t& nonce, const dev::eth::WorkPackage& w)
