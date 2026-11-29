@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Unreleased
+
+### Changed
+
+- Compiled each block's CUDA FiroPoW kernel once and shared it between GPUs of the same compute capability, instead of once per GPU.
+- Lowered the default solo `--farm-recheck` polling interval from 1000 ms to the documented 500 ms.
+
 ## 1.6.0
 
 ### Added

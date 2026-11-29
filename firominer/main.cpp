@@ -1030,7 +1030,7 @@ public:
                  << endl
                  << "    --display-interval  INT[1 .. 1800] Default = 5" << endl
                  << "                        Statistic display interval in seconds" << endl
-                 << "    --farm-recheck      INT[1 .. 99999] Default = 500" << endl
+                 << "    --farm-recheck      INT[1 .. 99999] Default = " << m_PoolSettings.getWorkPollInterval << endl
                  << "                        Set polling interval for new work in getWork mode"
                  << endl
                  << "                        Value expressed in milliseconds" << endl
