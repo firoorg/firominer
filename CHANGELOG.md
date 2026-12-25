@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Compiled each block's CUDA FiroPoW kernel once and shared it between GPUs of the same compute capability, instead of once per GPU.
 - Lowered the default solo `--farm-recheck` polling interval from 1000 ms to the documented 500 ms.
 
+### Fixed
+
+- Data races in simulation and benchmark mode (`-Z`, `-M`): the simulated pool's work loop now ends before its results are reported, and it reads the farm hashrate safely.
+
 ## 1.6.0
 
 ### Added

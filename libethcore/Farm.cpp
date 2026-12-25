@@ -352,7 +352,7 @@ void Farm::stop()
             m_miners.clear();
             for (auto& miner : m_telemetry.miners)
                 miner.hashrate = 0.0f;
-            m_telemetry.farm.hashrate = 0.0f;
+            m_telemetry.farm.hashrate = m_hashRate = 0.0f;
             m_isMining.store(false, std::memory_order_relaxed);
         }
     }
@@ -716,7 +716,7 @@ void Farm::collectData(const boost::system::error_code& ec)
             cwarn << "Restart firominer, or run it with --exit to stop automatically.";
         }
     }
-    m_telemetry.farm.hashrate = farm_hr;
+    m_telemetry.farm.hashrate = m_hashRate = farm_hr;
 
     // Resubmit timer for another loop
     m_collectTimer.expires_from_now(boost::posix_time::milliseconds(m_collectInterval));

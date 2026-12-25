@@ -32,6 +32,9 @@ void SimulateClient::connect()
 
 void SimulateClient::disconnect()
 {
+    // The work loop shares its results and the session with this thread, so it has to end first.
+    stopWorking();
+
     cnote << "Simulation results : " << EthWhiteBold << "Max "
           << dev::getFormattedHashes((double)hr_max, ScaleSuffix::Add, 6) << " Mean "
           << dev::getFormattedHashes((double)hr_mean, ScaleSuffix::Add, 6) << EthReset;
@@ -114,7 +117,7 @@ void SimulateClient::workLoop()
     m_onWorkReceived(current);  // submit new fake job
     cnote << "Using block " << m_block << ", difficulty " << m_difficulty;
 
-    while (m_session)
+    while (!shouldStop())
     {
         float hr = Farm::f().HashRate();
         hr_max = std::max(hr_max, hr);

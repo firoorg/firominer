@@ -1,7 +1,9 @@
+#include <atomic>
 #include <chrono>
 #include <iostream>
 #include <map>
 #include <string>
+#include <thread>
 
 #include <boost/asio.hpp>
 
@@ -56,6 +58,24 @@ int main(int argc, char* argv[])
         (!noEval && responseDelay != std::chrono::milliseconds{0}))
     {
         std::cerr << "simulation verification did not follow the Farm evaluation setting\n";
+        return 1;
+    }
+
+    // The work loop issues a job, another after a solution, and has ended once disconnect()
+    // returns. The thread sanitizer build fails here if disconnect() still races with the loop.
+    std::atomic<unsigned> jobs{0};
+    client.setConnection(std::make_shared<dev::URI>("simulation://localhost:0", true));
+    client.onWorkReceived([&](dev::eth::WorkPackage&) { ++jobs; });
+    client.connect();
+    client.submitSolution(solution);
+    for (unsigned tries = 0; jobs < 2 && tries < 500; ++tries)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    client.disconnect();
+    const unsigned jobsAtDisconnect = jobs;
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    if (jobsAtDisconnect != 2 || jobs != 2 || client.isConnected())
+    {
+        std::cerr << "simulation work loop did not run and stop with the connection\n";
         return 1;
     }
 }
