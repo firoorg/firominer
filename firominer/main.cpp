@@ -1290,7 +1290,6 @@ private:
             &MinerCLI::cliDisplayInterval_elapsed, this, boost::asio::placeholders::error)));
 
         // Poll the lock-free signal flag; signal handlers cannot safely notify a condition variable.
-        unsigned polls = 0, stalledChecks = 0;
         while (!g_signal.load(std::memory_order_relaxed))
         {
 #if defined(_WIN32)
@@ -1302,19 +1301,6 @@ private:
             else
 #endif
             this_thread::sleep_for(chrono::milliseconds(50));
-
-            // The farm checks for hung GPUs on the IO thread, but a hung GPU call can block
-            // that thread too (an OpenCL abort, or stopping the farm). Only this thread can
-            // notice that, so every 5 seconds it checks the IO thread still runs handlers.
-            // Counting checks, not time, ignores system sleep and clock changes.
-            if (++polls % 100)
-                continue;
-            stalledChecks = m_ioProbePending.exchange(true) ? stalledChecks + 1 : 0;
-            if (!stalledChecks)
-                boost::asio::post(g_io_service, [this] { m_ioProbePending = false; });
-            else if (stalledChecks == Farm::c_hungChecks)
-                Farm::reportHang("Mining has been unresponsive for " + to_string(Farm::c_hungChecks * 5) +
-                                 " seconds; a GPU call appears to be hung.");
         }
         cnote << "Got interrupt ...";
         g_running.store(false, std::memory_order_relaxed);
@@ -1335,7 +1321,6 @@ private:
 
     // Global boost's io_service
     std::thread m_io_thread;                        // The IO service thread
-    std::atomic<bool> m_ioProbePending = {false};   // The IO thread has yet to run the last probe
     boost::asio::deadline_timer m_cliDisplayTimer;  // The timer which ticks display lines
     boost::asio::io_context::strand m_io_strand;    // A strand to serialize posts in
                                                     // multithreaded environment

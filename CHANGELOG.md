@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Added
 
-- Hung-GPU watchdog: firominer warns when a GPU has not finished a search batch, or mining has been unresponsive, for 3 minutes, and with `--exit` it then exits.
+- Hung-GPU watchdog: firominer warns when a GPU has not finished a search batch for 3 minutes, and with `--exit` it then exits.
 - The desktop launcher starts the miner with `--exit` and restarts it automatically when it stops by itself after it had been mining. After three restarts without a launch lasting 30 minutes it leaves the miner stopped and reports the failure.
 
 ### Changed

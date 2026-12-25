@@ -582,23 +582,6 @@ void Farm::submitProofAsync(Solution const& _s)
 }
 
 // Collects data about hashing and hardware status
-void Farm::reportHang(std::string const& _what)
-{
-    cwarn << _what;
-    if (!g_exitOnError)
-    {
-        cwarn << "Restart firominer, or run it with --exit to stop automatically.";
-        return;
-    }
-    cwarn << "Terminating due to --exit";
-    // A hung GPU thread never returns, so an orderly shutdown would wait on it forever.
-#if defined(_WIN32)
-    // ExitProcess would still run the GPU driver's unload code, which can wait on the hung device.
-    TerminateProcess(GetCurrentProcess(), c_errorExitCode);
-#endif
-    std::_Exit(c_errorExitCode);
-}
-
 void Farm::collectData(const boost::system::error_code& ec)
 {
     if (ec)
@@ -717,8 +700,21 @@ void Farm::collectData(const boost::system::error_code& ec)
         }
         // Equality reports a hang once, when it first reaches the limit.
         if (miner->TriggerHashRateUpdate() == c_hungChecks)
-            reportHang("GPU " + std::to_string(minerIdx) + " has not finished a search batch in " +
-                       std::to_string(c_hungChecks * m_collectInterval / 1000) + " seconds and appears to be hung.");
+        {
+            cwarn << "GPU " << minerIdx << " has not finished a search batch in "
+                  << c_hungChecks * m_collectInterval / 1000 << " seconds and appears to be hung.";
+            if (g_exitOnError)
+            {
+                cwarn << "Terminating due to --exit";
+                // A hung GPU thread never returns, so an orderly shutdown would wait on it forever.
+#if defined(_WIN32)
+                // ExitProcess would still run the GPU driver's unload code, which can wait on the device.
+                TerminateProcess(GetCurrentProcess(), c_errorExitCode);
+#endif
+                std::_Exit(c_errorExitCode);
+            }
+            cwarn << "Restart firominer, or run it with --exit to stop automatically.";
+        }
     }
     m_telemetry.farm.hashrate = farm_hr;
 
