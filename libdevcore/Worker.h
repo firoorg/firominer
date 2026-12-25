@@ -31,6 +31,10 @@
 
 extern bool g_exitOnError;
 
+/// Process exit code when firominer stops because of a mining error (--exit).
+/// Codes 1 to 4 report startup and command line failures.
+constexpr int c_errorExitCode = 5;
+
 namespace dev
 {
 enum class WorkerState
@@ -66,6 +70,9 @@ public:
 
     std::string name() { return m_name; }
 
+    /// Whether any worker thread stopped the process because of an error (--exit).
+    static bool failed() { return s_failed; }
+
 private:
     virtual void workLoop() = 0;
 
@@ -74,6 +81,7 @@ private:
     mutable Mutex x_work;                 ///< Lock for the network existence.
     std::unique_ptr<std::thread> m_work;  ///< The network thread.
     std::atomic<WorkerState> m_state = {WorkerState::Starting};
+    static std::atomic<bool> s_failed;
 };
 
 }  // namespace dev

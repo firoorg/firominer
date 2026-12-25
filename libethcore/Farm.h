@@ -67,6 +67,13 @@ struct FarmSettings
 class Farm : public FarmFace
 {
 public:
+    // Checks, 5 seconds apart, without progress (3 minutes) before a GPU counts as hung.
+    // An ordinary search batch takes seconds at most.
+    static constexpr unsigned c_hungChecks = 36;
+
+    /// Warns that a GPU call is hung and, with --exit, ends the process at once.
+    static void reportHang(std::string const& _what);
+
     unsigned tstart = 0, tstop = 0;
 
     Farm(std::map<std::string, DeviceDescriptor>& _DevicesCollection,

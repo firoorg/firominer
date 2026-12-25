@@ -28,6 +28,8 @@
 using namespace std;
 using namespace dev;
 
+std::atomic<bool> Worker::s_failed = {false};
+
 void Worker::startWorking()
 {
     //	cnote << "startWorking for thread" << m_name;
@@ -62,6 +64,7 @@ void Worker::startWorking()
                     if (g_exitOnError)
                     {
                         clog(WarnChannel) << "Terminating due to --exit";
+                        s_failed = true;
                         raise(SIGTERM);
                     }
                 }

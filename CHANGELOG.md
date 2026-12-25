@@ -6,8 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Added
+
+- Hung-GPU watchdog: firominer warns when a GPU has not finished a search batch, or mining has been unresponsive, for 3 minutes, and with `--exit` it then exits.
+
 ### Changed
 
+- A shutdown that `--exit` triggers after a mining error now returns exit code 5 instead of 0, so scripts and the launcher can tell it from a requested stop.
 - Compiled each block's CUDA FiroPoW kernel once and shared it between GPUs of the same compute capability, instead of once per GPU.
 - Lowered the default solo `--farm-recheck` polling interval from 1000 ms to the documented 500 ms.
 

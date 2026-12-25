@@ -679,6 +679,14 @@ void CUDAMiner::compileKernel(uint64_t period_seed, uint64_t dag_elms, CUmodule&
 
 bool CUDAMiner::search(uint8_t const* header, uint64_t target, uint64_t& nonce, const dev::eth::WorkPackage& w)
 {
+    // Every wait below is on a GPU launch, so the hung-GPU watchdog covers the whole search.
+    struct Searching
+    {
+        std::atomic<bool>& flag;
+        ~Searching() { flag = false; }
+    } searching{m_searching};
+    m_searching = true;
+
     hash32_t current_header;
     memcpy(&current_header, header, sizeof(current_header));
     hash64_t* dag = m_device_dag;

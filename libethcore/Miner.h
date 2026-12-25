@@ -528,7 +528,11 @@ public:
      */
     float RetrieveHashRate() noexcept;
 
-    void TriggerHashRateUpdate() noexcept;
+    /**
+     * @brief Asks the miner to refresh its hashrate when its next batch completes.
+     * @return Consecutive calls left unanswered while GPU search launches were outstanding.
+     */
+    unsigned TriggerHashRateUpdate() noexcept;
 
 protected:
     /**
@@ -571,6 +575,7 @@ protected:
     mutable std::mutex x_work;
     mutable std::mutex x_pause;
     std::condition_variable m_new_work_signal;
+    std::atomic<bool> m_searching = {false};  // GPU search launches are outstanding
     uint64_t m_nextProgpowPeriod = 0;
     std::unique_ptr<std::thread> m_compileThread = nullptr;
 
@@ -584,6 +589,7 @@ private:
     std::atomic<float> m_hashRate = {0.0};
     uint64_t m_hashCount = 0;
     std::atomic<bool> m_hashRateUpdate = {false};
+    unsigned m_stalledTriggers = 0;  // Only touched by the farm's collector
 };
 
 }  // namespace dev::eth

@@ -25,6 +25,7 @@ public:
     bool initialize(dev::eth::WorkPackage const& work) { return initEpoch(work); }
     dev::eth::WorkPackage currentWork() const { return work(); }
     void recordHashes(uint32_t size, uint32_t count) { updateHashRate(size, count); }
+    void setSearching(bool searching) { m_searching = searching; }
 
     void kick_miner() override {}
 
@@ -209,6 +210,21 @@ int main()
     if (rate < 2336.0e6f / (maxUs + 1) * 0.999f || rate > 2336.0e6f / minUs * 1.001f)
     {
         std::cerr << "hashrate did not accumulate hashes across different batch sizes\n";
+        return 1;
+    }
+
+    // Only a miner waiting on a GPU launch counts as stalled: unanswered triggers
+    // accumulate while it searches, and a finished batch or an idle miner clears them.
+    TestMiner watched{0, false};
+    bool stallCounted = watched.TriggerHashRateUpdate() == 0 && watched.TriggerHashRateUpdate() == 0;
+    watched.setSearching(true);
+    stallCounted = stallCounted && watched.TriggerHashRateUpdate() == 1 && watched.TriggerHashRateUpdate() == 2;
+    watched.recordHashes(64, 1);
+    stallCounted = stallCounted && watched.TriggerHashRateUpdate() == 0 && watched.TriggerHashRateUpdate() == 1;
+    watched.setSearching(false);
+    if (!stallCounted || watched.TriggerHashRateUpdate() != 0)
+    {
+        std::cerr << "hung-GPU detection miscounted stalled hashrate triggers\n";
         return 1;
     }
 
