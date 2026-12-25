@@ -2306,6 +2306,7 @@ void MainWindow::setMiningState(const QString& state)
 {
     if ((state == "Stopped" || state == "Restarting") && currentState_ != "Stopped" && hasReadings_)
         recordSession();
+    const bool restarted = currentState_ == "Restarting";
     currentState_ = state;
     const bool running = state != "Stopped";
     for (auto* field : {poolInput_, walletInput_, workerInput_, passwordInput_, nodeInput_, rpcUserInput_, rpcPasswordInput_, rewardInput_, coinbaseMessageInput_})
@@ -2322,7 +2323,7 @@ void MainWindow::setMiningState(const QString& state)
     {
         // The stopped miner's readings are stale; its replacement reports afresh.
         clearReadings();
-        showNotice(QString("The miner stopped unexpectedly at %1 and was restarted automatically. See the activity log.")
+        showNotice(QString("Automatic restart after the miner stopped unexpectedly at %1. See the activity log.")
             .arg(QLocale().toString(QTime::currentTime(), QLocale::ShortFormat)), "warning");
     }
     else if (state == "Checking node")
@@ -2356,7 +2357,8 @@ void MainWindow::setMiningState(const QString& state)
                     if (auto* item = table->item(row, 5))
                         item->setText("Stopping");
     }
-    if (state == "Starting")
+    // An automatic restart leaves the user on the page they were reading.
+    if (state == "Starting" && !restarted)
         navigation_->setCurrentRow(0);
     updateOverview();
 }

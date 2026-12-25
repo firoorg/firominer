@@ -62,6 +62,7 @@ private:
     void resetConnection(const QString& reason = {});
     void readLogs(bool flush = false);
     void complete(bool restart = false);
+    bool canRestart();
     void requestStop();
 
     QProcess m_process;

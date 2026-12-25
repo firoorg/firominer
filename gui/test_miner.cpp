@@ -126,7 +126,9 @@ int main(int argc, char** argv)
                             continue;
                         if (mode == "/wrong-id")
                             response["id"] = -1;
-                        const QJsonObject mining{{"hashrate", "0x02faf080"},
+                        // The early exit and "-idle" modes never report hashing.
+                        const bool idle = mode == "/exit" || mode.endsWith("-idle");
+                        const QJsonObject mining{{"hashrate", idle ? "0x0" : "0x02faf080"},
                             {"shares", QJsonArray{17, 1, 0, 4}}, {"paused", mode == "/paused"}};
                         response["result"] = QJsonObject{
                             {"host", QJsonObject{{"runtime", 123}, {"version", "Test fixture"}}},
@@ -147,8 +149,8 @@ int main(int argc, char** argv)
                     else
                         socket->write(data);
                     if (mode == "/crash" && response.contains("result"))
-                        QTimer::singleShot(20, socket, [] { QCoreApplication::exit(7); });
-                    if (mode == "/lost-api" && response.contains("result"))
+                        QTimer::singleShot(250, socket, [] { QCoreApplication::exit(7); });
+                    if (mode.startsWith("/lost-api") && response.contains("result"))
                         QTimer::singleShot(20, socket, [socket, &server] {
                             server.close();
                             socket->disconnectFromHost();

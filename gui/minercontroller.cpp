@@ -134,6 +134,14 @@ MinerController::MinerController(QObject* parent) : QObject(parent)
             complete();
     });
     connect(&m_monitorTimer, &QTimer::timeout, this, [this] {
+        if (canRestart())
+        {
+            // A miner that had been mining and no longer answers is hung, so asking it to
+            // stop would only wait. Its exit is then handled like any other failure.
+            emit logLine(tr("The miner stopped answering. Ending it."));
+            m_process.kill();
+            return;
+        }
         stop();
         emit failure(tr("The miner's statistics connection could not be established or restored. "
                         "Stopping the miner. Try starting again after it stops."));
@@ -163,13 +171,8 @@ MinerController::MinerController(QObject* parent) : QObject(parent)
     });
     connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         readLogs(true);
-        // A launch that kept running earns a fresh set of restarts; a miner that keeps
-        // failing soon after each restart is left stopped.
-        if (m_launched.hasExpired(RestartResetMs))
-            m_restarts = 0;
-        // Restart only a miner that had been hashing, so a setup error cannot loop. Any exit
-        // nobody asked for counts: older miners exit with code 0 after a GPU error.
-        if (!m_stopping && m_hasMined && m_restarts < MaxRestarts)
+        // Any exit nobody asked for counts: older miners exit with code 0 after a GPU error.
+        if (!m_stopping && canRestart())
         {
             ++m_restarts;
             emit logLine(tr("The miner exited unexpectedly (code %1). Restarting it automatically (attempt %2 of %3).")
@@ -177,7 +180,7 @@ MinerController::MinerController(QObject* parent) : QObject(parent)
             complete(true);
             return;
         }
-        if (!m_stopping && (code != 0 || status == QProcess::CrashExit))
+        if (!m_stopping && (code != 0 || status == QProcess::CrashExit || m_hasMined))
             emit failure(tr("The miner exited unexpectedly (code %1). See the activity log.").arg(code));
         complete();
     });
@@ -521,6 +524,16 @@ void MinerController::requestStop()
 #endif
 }
 
+bool MinerController::canRestart()
+{
+    // A launch that kept running earns a fresh set of restarts; a miner that keeps
+    // failing soon after each restart is left stopped.
+    if (m_launched.hasExpired(RestartResetMs))
+        m_restarts = 0;
+    // Only a miner that had been hashing is restarted, so a setup error cannot loop.
+    return m_hasMined && m_restarts < MaxRestarts;
+}
+
 bool MinerController::isRunning() const
 {
     return m_nodeReply || m_restartTimer.isActive() || m_process.state() != QProcess::NotRunning;
@@ -718,6 +731,7 @@ void MinerController::complete(bool restart)
         m_restartTimer.start();
         return;
     }
+    m_config = {}; // Only a pending restart needs the credentials again.
     setState(QStringLiteral("Stopped"));
     emit finished();
 }

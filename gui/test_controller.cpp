@@ -636,6 +636,21 @@ private slots:
         QCOMPARE(failed.count(), 1);
     }
 
+    void restartsAMinerThatStopsAnswering()
+    {
+        MinerController controller;
+        QSignalSpy failed(&controller, &MinerController::failure);
+        QSignalSpy finished(&controller, &MinerController::finished);
+        QSignalSpy states(&controller, &MinerController::stateChanged);
+        // The fixture closes its API after reporting mining statistics, as a hung miner would.
+        QVERIFY(controller.start(configuration("/lost-api")));
+        QTRY_VERIFY_WITH_TIMEOUT(states.contains({QString("Restarting")}), 25000);
+        QVERIFY(failed.isEmpty());
+        controller.stop();
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(!controller.isRunning());
+    }
+
     void stopsDuringLaunch()
     {
         MinerController controller;
@@ -656,7 +671,8 @@ private slots:
         QTest::addColumn<QString>("mode");
         QTest::addColumn<QString>("message");
         QTest::newRow("port collision") << "/bind-failure" << "statistics port";
-        QTest::newRow("lost API") << "/lost-api" << "statistics connection";
+        // A miner that had not been hashing is stopped, not restarted.
+        QTest::newRow("lost API") << "/lost-api-idle" << "statistics connection";
     }
 
     void stopsWhenMonitoringFails()

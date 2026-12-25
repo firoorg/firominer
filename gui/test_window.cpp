@@ -408,10 +408,14 @@ private slots:
         QCOMPARE(cardText(gpuCards(window)[0], "gpuStatus"), QString("Mining"));
         // An automatic restart says so and drops the stopped miner's readings.
         window.setMiningState("Restarting");
-        QVERIFY(window.findChild<QLabel*>("notice")->text().contains("restarted automatically"));
+        QVERIFY(window.findChild<QLabel*>("notice")->text().contains("Automatic restart"));
         QCOMPARE(window.findChild<QLabel*>("totalHashrate")->text(), QString("0.0"));
         QVERIFY(gpuCards(window).isEmpty());
         QCOMPARE(window.findChild<QPushButton*>("startMining")->text(), QString("Stop mining"));
+        // The relaunch does not pull the user away from the page they are reading.
+        window.findChild<QListWidget*>("navigation")->setCurrentRow(1);
+        window.setMiningState("Starting");
+        QCOMPARE(window.findChild<QListWidget*>("navigation")->currentRow(), 1);
     }
 
     void readyStateRemembersTheLastSession()
