@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QObject>
 #include <QNetworkAccessManager>
@@ -60,13 +61,14 @@ private:
     void readApi();
     void resetConnection(const QString& reason = {});
     void readLogs(bool flush = false);
-    void complete();
+    void complete(bool restart = false);
     void requestStop();
 
     QProcess m_process;
     QNetworkAccessManager m_nodeNetwork;
     QNetworkReply* m_nodeReply = nullptr;
     MiningConfig m_nodeConfig;
+    MiningConfig m_config; //!< The launched configuration, kept for automatic restarts.
     QByteArray m_nodeBuffer;
     bool m_startAfterNodeCheck = false;
     QString m_rpcPassword;
@@ -75,6 +77,8 @@ private:
     QTimer m_timeout;
     QTimer m_killTimer;
     QTimer m_monitorTimer;
+    QTimer m_restartTimer; //!< Lets the GPU driver settle before an automatic restart.
+    QElapsedTimer m_launched;
     QByteArray m_apiBuffer;
     QByteArray m_logBuffer;
     QString m_apiPassword;
@@ -86,6 +90,8 @@ private:
     bool m_stopping = false;
     bool m_hadStats = false;
     bool m_wasConnected = false; //!< The miner has reported its pool or node connected this launch.
+    bool m_hasMined = false; //!< The miner has hashed since the user started it, so its setup works.
+    int m_restarts = 0; //!< Automatic restarts since the user's start or the last long-lived launch.
     bool m_discardLogLine = false;
 #ifdef Q_OS_WIN
     void* m_shutdownEvent = nullptr;

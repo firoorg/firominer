@@ -23,6 +23,8 @@ namespace
 constexpr qsizetype MaxApiFrame = 1024 * 1024;
 constexpr qsizetype MaxLogLine = 16 * 1024;
 constexpr qsizetype MaxNodeResponse = 16 * 1024 * 1024;
+constexpr int MaxRestarts = 3;
+constexpr qint64 RestartResetMs = 30 * 60 * 1000;
 
 QString encodeCredential(const QString& value)
 {
@@ -118,6 +120,8 @@ MinerController::MinerController(QObject* parent) : QObject(parent)
     m_killTimer.setSingleShot(true);
     m_killTimer.setInterval(3000);
     m_monitorTimer.setSingleShot(true);
+    m_restartTimer.setSingleShot(true);
+    m_restartTimer.setInterval(5000);
     m_socket.setReadBufferSize(MaxApiFrame + 1);
 
     connect(&m_pollTimer, &QTimer::timeout, this, &MinerController::poll);
@@ -125,6 +129,10 @@ MinerController::MinerController(QObject* parent) : QObject(parent)
         resetConnection(tr("The miner API did not respond. Retrying."));
     });
     connect(&m_killTimer, &QTimer::timeout, &m_process, &QProcess::kill);
+    connect(&m_restartTimer, &QTimer::timeout, this, [this] {
+        if (!launch(m_config))
+            complete();
+    });
     connect(&m_monitorTimer, &QTimer::timeout, this, [this] {
         stop();
         emit failure(tr("The miner's statistics connection could not be established or restored. "
@@ -155,6 +163,20 @@ MinerController::MinerController(QObject* parent) : QObject(parent)
     });
     connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         readLogs(true);
+        // A launch that kept running earns a fresh set of restarts; a miner that keeps
+        // failing soon after each restart is left stopped.
+        if (m_launched.hasExpired(RestartResetMs))
+            m_restarts = 0;
+        // Restart only a miner that had been hashing, so a setup error cannot loop. Any exit
+        // nobody asked for counts: older miners exit with code 0 after a GPU error.
+        if (!m_stopping && m_hasMined && m_restarts < MaxRestarts)
+        {
+            ++m_restarts;
+            emit logLine(tr("The miner exited unexpectedly (code %1). Restarting it automatically (attempt %2 of %3).")
+                .arg(code).arg(m_restarts).arg(MaxRestarts));
+            complete(true);
+            return;
+        }
         if (!m_stopping && (code != 0 || status == QProcess::CrashExit))
             emit failure(tr("The miner exited unexpectedly (code %1). See the activity log.").arg(code));
         complete();
@@ -223,7 +245,8 @@ QString MinerController::validate(const MiningConfig& config)
 QStringList MinerController::arguments(const MiningConfig& config, quint16 port,
     const QString& apiPassword)
 {
-    QStringList args{"--nocolor", "--stdout", "--HWMON", "2", "--api-bind",
+    // --exit ends the miner on a GPU error or hang instead of leaving it idle; it is then restarted.
+    QStringList args{"--nocolor", "--stdout", "--exit", "--HWMON", "2", "--api-bind",
         QStringLiteral("127.0.0.1:-%1").arg(port), "--api-password", apiPassword,
         "-P", connectionArgument(config)};
     if (config.solo)
@@ -254,6 +277,8 @@ bool MinerController::start(const MiningConfig& config)
         emit failure(error);
         return false;
     }
+    m_hasMined = false;
+    m_restarts = 0;
     if (config.solo)
     {
         beginNodeCheck(config, true);
@@ -274,6 +299,8 @@ bool MinerController::launch(const MiningConfig& config)
     reservation.close();
     m_apiPassword = QUuid::createUuid().toString(QUuid::Id128);
     m_rpcPassword = config.solo ? config.rpcPassword : QString();
+    m_config = config;
+    m_launched.start();
     const auto args = arguments(config, m_port, m_apiPassword);
 #ifdef Q_OS_WIN
     const auto eventName = QStringLiteral("Local\\FirominerStop-%1")
@@ -465,6 +492,12 @@ void MinerController::stop()
         emit finished();
         return;
     }
+    if (m_restartTimer.isActive())
+    {
+        m_restartTimer.stop();
+        complete();
+        return;
+    }
     if (!isRunning() || m_stopping)
         return;
     m_stopping = true;
@@ -490,7 +523,7 @@ void MinerController::requestStop()
 
 bool MinerController::isRunning() const
 {
-    return m_nodeReply || m_process.state() != QProcess::NotRunning;
+    return m_nodeReply || m_restartTimer.isActive() || m_process.state() != QProcess::NotRunning;
 }
 
 void MinerController::setState(const QString& state)
@@ -580,6 +613,7 @@ void MinerController::readApi()
         const auto hashrate = stats.value("mining").toObject().value("hashrate").toString().toULongLong(nullptr, 16);
         const bool connected = stats.value("connection").toObject().value("connected").toBool();
         m_wasConnected = m_wasConnected || connected;
+        m_hasMined = m_hasMined || (connected && hashrate);
         // Until its first pool or node connection the miner is connecting, not reconnecting.
         setState(!connected ? (m_wasConnected ? "Reconnecting" : "Connecting") :
             allPaused ? "Paused" : hashrate ? "Mining" : "Preparing GPUs");
@@ -666,7 +700,7 @@ void MinerController::readLogs(bool flush)
     }
 }
 
-void MinerController::complete()
+void MinerController::complete(bool restart)
 {
     m_pollTimer.stop();
     m_killTimer.stop();
@@ -678,6 +712,12 @@ void MinerController::complete()
         CloseHandle(m_shutdownEvent);
     m_shutdownEvent = nullptr;
 #endif
+    if (restart)
+    {
+        setState(QStringLiteral("Restarting"));
+        m_restartTimer.start();
+        return;
+    }
     setState(QStringLiteral("Stopped"));
     emit finished();
 }

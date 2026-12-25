@@ -82,6 +82,13 @@ Accepted block rewards need confirmations before becoming spendable. Pool and
 solo details are remembered separately. Fields and their help collapse when
 not applicable; device numbers appear only with CUDA or OpenCL selected.
 
+If the miner stops by itself after it had been mining, for example on a GPU error
+or a hung GPU, the launcher restarts it after five seconds and shows a notice with
+the time. After three restarts without a launch lasting 30 minutes, it leaves the
+miner stopped and reports the failure. A miner that fails before it has mined is
+not restarted, so a setup problem is reported straight away. The bundled miner
+stops itself when a GPU has made no progress for three minutes.
+
 Pool and RPC passwords are kept only for the current GUI session. Other mining settings
 are saved for your next launch. Closing the window while mining offers to stop
 and quit, or keep mining in the system tray when a tray is available.

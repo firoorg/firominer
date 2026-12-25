@@ -113,6 +113,8 @@ private slots:
         auto config = soloConfiguration("getwork://127.0.0.1:8888");
         QVERIFY(MinerController::validate(config).isEmpty());
         auto args = MinerController::arguments(config, 3456, "api-secret");
+        // Without --exit a miner whose GPU fails keeps running idle and is never restarted.
+        QVERIFY(args.contains("--exit"));
         QCOMPARE(args.value(args.indexOf("-P") + 1),
             QString("getwork://miner%2Ename:rpc%2Esecret%2B%2F%40%3A%25@127.0.0.1:8888"));
         QCOMPARE(args.value(args.indexOf("--reward-address") + 1), config.rewardAddress);
@@ -605,6 +607,32 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!stats.isEmpty(), 7000);
         controller.stop();
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 5000);
+        QCOMPARE(failed.count(), 1);
+    }
+
+    void restartsAMinerThatFailsWhileMining()
+    {
+        MinerController controller;
+        QSignalSpy failed(&controller, &MinerController::failure);
+        QSignalSpy finished(&controller, &MinerController::finished);
+        QSignalSpy states(&controller, &MinerController::stateChanged);
+        // The fixture exits with an error each time it has reported mining statistics.
+        QVERIFY(controller.start(configuration("/crash")));
+        QTRY_VERIFY_WITH_TIMEOUT(states.contains({QString("Restarting")}), 7000);
+        QVERIFY(controller.isRunning());
+        QVERIFY(finished.isEmpty());
+        // After three restarts it is left stopped, with the failure reported once.
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 45000);
+        QCOMPARE(states.count({QString("Restarting")}), 3);
+        QCOMPARE(failed.count(), 1);
+        QVERIFY(!controller.isRunning());
+        // Stop cancels a restart that is still pending.
+        QVERIFY(controller.start(configuration("/crash")));
+        QTRY_COMPARE_WITH_TIMEOUT(states.count({QString("Restarting")}), 4, 7000);
+        controller.stop();
+        QCOMPARE(finished.count(), 2);
+        QCOMPARE(states.last().first().toString(), QString("Stopped"));
+        QVERIFY(!controller.isRunning());
         QCOMPARE(failed.count(), 1);
     }
 

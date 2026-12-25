@@ -406,6 +406,12 @@ private slots:
         QCOMPARE(window.findChild<QLabel*>("poolState")->text(), QString("Connected"));
         QCOMPARE(table->item(0, 5)->text(), QString("Mining"));
         QCOMPARE(cardText(gpuCards(window)[0], "gpuStatus"), QString("Mining"));
+        // An automatic restart says so and drops the stopped miner's readings.
+        window.setMiningState("Restarting");
+        QVERIFY(window.findChild<QLabel*>("notice")->text().contains("restarted automatically"));
+        QCOMPARE(window.findChild<QLabel*>("totalHashrate")->text(), QString("0.0"));
+        QVERIFY(gpuCards(window).isEmpty());
+        QCOMPARE(window.findChild<QPushButton*>("startMining")->text(), QString("Stop mining"));
     }
 
     void readyStateRemembersTheLastSession()

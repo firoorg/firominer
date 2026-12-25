@@ -2304,7 +2304,7 @@ void MainWindow::clearReadings()
 
 void MainWindow::setMiningState(const QString& state)
 {
-    if (state == "Stopped" && currentState_ != "Stopped" && hasReadings_)
+    if ((state == "Stopped" || state == "Restarting") && currentState_ != "Stopped" && hasReadings_)
         recordSession();
     currentState_ = state;
     const bool running = state != "Stopped";
@@ -2318,6 +2318,13 @@ void MainWindow::setMiningState(const QString& state)
     devicesInput_->setEnabled(!running && backendInput_->currentData().toString() != "auto");
     if (state == "Stopped")
         clearReadings();
+    else if (state == "Restarting")
+    {
+        // The stopped miner's readings are stale; its replacement reports afresh.
+        clearReadings();
+        showNotice(QString("The miner stopped unexpectedly at %1 and was restarted automatically. See the activity log.")
+            .arg(QLocale().toString(QTime::currentTime(), QLocale::ShortFormat)), "warning");
+    }
     else if (state == "Checking node")
     {
         navigation_->setCurrentRow(1);

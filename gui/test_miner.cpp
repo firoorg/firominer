@@ -146,6 +146,8 @@ int main(int argc, char** argv)
                     }
                     else
                         socket->write(data);
+                    if (mode == "/crash" && response.contains("result"))
+                        QTimer::singleShot(20, socket, [] { QCoreApplication::exit(7); });
                     if (mode == "/lost-api" && response.contains("result"))
                         QTimer::singleShot(20, socket, [socket, &server] {
                             server.close();
