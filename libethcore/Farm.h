@@ -144,7 +144,7 @@ public:
     /**
      * @brief Gets current hashrate
      */
-    float HashRate() { return m_telemetry.farm.hashrate; };
+    float HashRate() { return m_hashRate; };
 
     /**
      * @brief Gets the collection of pointers to miner instances
@@ -283,6 +283,11 @@ private:
     boost::asio::io_context::strand m_io_strand;
     boost::asio::deadline_timer m_collectTimer;
     const int m_collectInterval = 5000;
+    // The farm hashrate of m_telemetry, for readers outside the IO thread.
+    std::atomic<float> m_hashRate = {0.0f};
+    // Collect intervals (3 minutes) a GPU may hold a search batch before it counts as hung.
+    // An ordinary batch takes seconds at most.
+    static constexpr unsigned c_hungChecks = 36;
 
     std::string m_pool_addresses;
 

@@ -164,15 +164,17 @@ float Miner::RetrieveHashRate() noexcept
     return m_hashRate.load(std::memory_order_relaxed);
 }
 
-void Miner::TriggerHashRateUpdate() noexcept
+unsigned Miner::TriggerHashRateUpdate() noexcept
 {
     bool b = false;
     if (m_hashRateUpdate.compare_exchange_strong(b, true, std::memory_order_relaxed))
-        return;
+        return m_stalledTriggers = 0;
     // GPU didn't respond to last trigger, assume it's dead.
     // This can happen on CUDA if:
     //   runtime of --cuda-grid-size * --cuda-streams exceeds time of m_collectInterval
     m_hashRate = 0.0;
+    // A miner idle between jobs is not stalled; only one waiting on the GPU is.
+    return m_stalledTriggers = m_searching.load(std::memory_order_relaxed) ? m_stalledTriggers + 1 : 0;
 }
 
 bool Miner::initEpoch(WorkPackage const& _work)

@@ -406,6 +406,20 @@ private slots:
         QCOMPARE(window.findChild<QLabel*>("poolState")->text(), QString("Connected"));
         QCOMPARE(table->item(0, 5)->text(), QString("Mining"));
         QCOMPARE(cardText(gpuCards(window)[0], "gpuStatus"), QString("Mining"));
+        // An automatic restart says so and drops the stopped miner's readings.
+        window.setMiningState("Restarting");
+        QVERIFY(window.findChild<QLabel*>("notice")->text().contains("Automatic restart"));
+        // No miner is running yet, so the overview does not claim to be starting or connecting.
+        QCOMPARE(window.findChild<QLabel*>("miningRuntime")->text(), QString::fromUtf8("Restarting…"));
+        QCOMPARE(window.findChild<QLabel*>("heroDetail")->text(), QString::fromUtf8("Restarting the miner…"));
+        QCOMPARE(window.findChild<QLabel*>("poolState")->text(), QString("Not connected"));
+        QCOMPARE(window.findChild<QLabel*>("totalHashrate")->text(), QString("0.0"));
+        QVERIFY(gpuCards(window).isEmpty());
+        QCOMPARE(window.findChild<QPushButton*>("startMining")->text(), QString("Stop mining"));
+        // The relaunch does not pull the user away from the page they are reading.
+        window.findChild<QListWidget*>("navigation")->setCurrentRow(1);
+        window.setMiningState("Starting");
+        QCOMPARE(window.findChild<QListWidget*>("navigation")->currentRow(), 1);
     }
 
     void readyStateRemembersTheLastSession()

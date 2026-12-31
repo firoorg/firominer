@@ -18,6 +18,8 @@
 
 #include <libethcore/Farm.h>
 
+#include <cstdlib>
+
 #if ETH_ETHASHCL
 #include <libethash-cl/CLMiner.h>
 #endif
@@ -350,7 +352,7 @@ void Farm::stop()
             m_miners.clear();
             for (auto& miner : m_telemetry.miners)
                 miner.hashrate = 0.0f;
-            m_telemetry.farm.hashrate = 0.0f;
+            m_telemetry.farm.hashrate = m_hashRate = 0.0f;
             m_isMining.store(false, std::memory_order_relaxed);
         }
     }
@@ -696,9 +698,25 @@ void Farm::collectData(const boost::system::error_code& ec)
             m_telemetry.miners.at(minerIdx).sensors.fanP = fanpcnt;
             m_telemetry.miners.at(minerIdx).sensors.powerW = powerW / ((double)1000.0);
         }
-        miner->TriggerHashRateUpdate();
+        // Equality reports a hang once, when it first reaches the limit.
+        if (miner->TriggerHashRateUpdate() == c_hungChecks)
+        {
+            cwarn << "GPU " << minerIdx << " has not finished a search batch in "
+                  << c_hungChecks * m_collectInterval / 1000 << " seconds and appears to be hung.";
+            if (g_exitOnError)
+            {
+                cwarn << "Terminating due to --exit";
+                // A hung GPU thread never returns, so an orderly shutdown would wait on it forever.
+#if defined(_WIN32)
+                // ExitProcess would still run the GPU driver's unload code, which can wait on the device.
+                TerminateProcess(GetCurrentProcess(), c_errorExitCode);
+#endif
+                std::_Exit(c_errorExitCode);
+            }
+            cwarn << "Restart firominer, or run it with --exit to stop automatically.";
+        }
     }
-    m_telemetry.farm.hashrate = farm_hr;
+    m_telemetry.farm.hashrate = m_hashRate = farm_hr;
 
     // Resubmit timer for another loop
     m_collectTimer.expires_from_now(boost::posix_time::milliseconds(m_collectInterval));

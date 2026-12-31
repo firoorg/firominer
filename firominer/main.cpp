@@ -1060,6 +1060,9 @@ public:
                  << "                        2 As 1 plus monitor power drain" << endl
                  << "    --exit              FLAG Stop firominer whenever an error is encountered"
                  << endl
+                 << "                        or a GPU stays hung for 3 minutes. The exit code is"
+                 << endl
+                 << "                        then 5, so a supervisor can restart firominer" << endl
                  << "    --ergodicity        INT[0 .. 2] Default = 0" << endl
                  << "                        Sets how firominer chooses the nonces segments to"
                  << endl
@@ -1435,7 +1438,8 @@ int main(int argc, char** argv)
 
             cli.execute();
             cout << endl << endl;
-            return 0;
+            // A supervisor must be able to tell an error shutdown from a requested one.
+            return dev::Worker::failed() ? c_errorExitCode : 0;
         }
         catch (std::invalid_argument& ex1)
         {

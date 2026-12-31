@@ -2304,8 +2304,9 @@ void MainWindow::clearReadings()
 
 void MainWindow::setMiningState(const QString& state)
 {
-    if (state == "Stopped" && currentState_ != "Stopped" && hasReadings_)
+    if ((state == "Stopped" || state == "Restarting") && currentState_ != "Stopped" && hasReadings_)
         recordSession();
+    const bool restarted = currentState_ == "Restarting";
     currentState_ = state;
     const bool running = state != "Stopped";
     for (auto* field : {poolInput_, walletInput_, workerInput_, passwordInput_, nodeInput_, rpcUserInput_, rpcPasswordInput_, rewardInput_, coinbaseMessageInput_})
@@ -2318,6 +2319,13 @@ void MainWindow::setMiningState(const QString& state)
     devicesInput_->setEnabled(!running && backendInput_->currentData().toString() != "auto");
     if (state == "Stopped")
         clearReadings();
+    else if (state == "Restarting")
+    {
+        // The stopped miner's readings are stale; its replacement reports afresh.
+        clearReadings();
+        showNotice(QString("Automatic restart after the miner stopped unexpectedly at %1. See the activity log.")
+            .arg(QLocale().toString(QTime::currentTime(), QLocale::ShortFormat)), "warning");
+    }
     else if (state == "Checking node")
     {
         navigation_->setCurrentRow(1);
@@ -2349,7 +2357,8 @@ void MainWindow::setMiningState(const QString& state)
                     if (auto* item = table->item(row, 5))
                         item->setText("Stopping");
     }
-    if (state == "Starting")
+    // An automatic restart leaves the user on the page they were reading.
+    if (state == "Starting" && !restarted)
         navigation_->setCurrentRow(0);
     updateOverview();
 }
@@ -2394,6 +2403,7 @@ void MainWindow::updateOverview()
         checking ? "Checking solo setup" :
         connected ? "Running " + durationText(runtimeSeconds_) :
         state == "Reconnecting" ? "Waiting for statistics" :
+        state == "Restarting" ? QString::fromUtf8("Restarting…") :
         state == "Stopping" ? QString::fromUtf8("Stopping…") : QString::fromUtf8("Starting up…"));
 
     const bool live = !stopped && !checking;
@@ -2435,6 +2445,8 @@ void MainWindow::updateOverview()
                 QString("Waiting for the miner's statistics. Retrying automatically."));
         else if (state == "Stopping")
             gpuCount_->setText(QString::fromUtf8("Stopping the miner…"));
+        else if (state == "Restarting")
+            gpuCount_->setText(QString::fromUtf8("Restarting the miner…"));
         else if (!hasReadings_ || !totalGpus_)
             gpuCount_->setText("Preparing your GPUs. Hashrate appears in a moment.");
         else
@@ -2464,7 +2476,7 @@ void MainWindow::updateOverview()
         poolState_->setStatus(connectionLost_ ? "Reconnecting" : "Waiting", Tone::Warning);
     else if (state == "Stopping")
         poolState_->setStatus("Disconnecting", Tone::Neutral);
-    else if (!stopped)
+    else if (!stopped && state != "Restarting")
         poolState_->setStatus("Connecting", Tone::Warning);
     else
         poolState_->setStatus("Not connected", Tone::Neutral);

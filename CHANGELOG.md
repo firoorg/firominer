@@ -6,10 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
+### Added
+
+- Hung-GPU watchdog: firominer warns when a GPU has not finished a search batch for 3 minutes, and with `--exit` it then exits.
+- The desktop launcher starts the miner with `--exit` and restarts it automatically when it stops by itself, or stops answering, after it had been mining. After three restarts without a launch lasting 30 minutes it leaves the miner stopped and reports the failure.
+
 ### Changed
 
+- A shutdown that `--exit` triggers after a mining error now returns exit code 5 instead of 0, so scripts and the launcher can tell it from a requested stop.
 - Compiled each block's CUDA FiroPoW kernel once and shared it between GPUs of the same compute capability, instead of once per GPU.
 - Lowered the default solo `--farm-recheck` polling interval from 1000 ms to the documented 500 ms.
+
+### Fixed
+
+- Data races in simulation and benchmark mode (`-Z`, `-M`): the simulated pool's work loop now ends before its results are reported, and it reads the farm hashrate safely.
 
 ## 1.6.0
 

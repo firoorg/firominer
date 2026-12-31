@@ -282,6 +282,7 @@ CLMiner::~CLMiner()
 
 void CLMiner::cleanup() noexcept
 {
+    m_searching = false;
     kick_miner();
     if (m_compileThread && m_compileThread->joinable())
         m_compileThread->join();
@@ -397,6 +398,7 @@ void CLMiner::workLoop()
                 m_queue.enqueueWriteBuffer(
                     m_searchBuffer, CL_TRUE, offsetof(SearchResults, count), sizeof(zerox3), zerox3);
             }
+            m_searching = false;  // The blocking read and write waited for any launched kernel
             updateHashRate(m_settings.localWorkSize, results.hashCount);
 
             if (results.count)
@@ -542,6 +544,7 @@ void CLMiner::workLoop()
                 m_kickEnabled.store(true, std::memory_order_relaxed);
                 m_queue.enqueueNDRangeKernel(
                     m_searchKernel, cl::NullRange, launchWorkSize, m_settings.localWorkSize);
+                m_searching = true;  // For the hung-GPU watchdog, until the results are read
             }
 
             current = next;  // kernel now processing newest work
