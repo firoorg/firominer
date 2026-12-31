@@ -148,8 +148,9 @@ int main(int argc, char** argv)
                     }
                     else
                         socket->write(data);
+                    // Code 0, as an older miner exits after a GPU error: the code must not decide.
                     if (mode == "/crash" && response.contains("result"))
-                        QTimer::singleShot(250, socket, [] { QCoreApplication::exit(7); });
+                        QTimer::singleShot(250, socket, [] { QCoreApplication::exit(0); });
                     if (mode.startsWith("/lost-api") && response.contains("result"))
                         QTimer::singleShot(20, socket, [socket, &server] {
                             server.close();

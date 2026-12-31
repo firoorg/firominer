@@ -616,7 +616,7 @@ private slots:
         QSignalSpy failed(&controller, &MinerController::failure);
         QSignalSpy finished(&controller, &MinerController::finished);
         QSignalSpy states(&controller, &MinerController::stateChanged);
-        // The fixture exits with an error each time it has reported mining statistics.
+        // The fixture exits by itself, with code 0, each time it has reported mining statistics.
         QVERIFY(controller.start(configuration("/crash")));
         QTRY_VERIFY_WITH_TIMEOUT(states.contains({QString("Restarting")}), 7000);
         QVERIFY(controller.isRunning());
