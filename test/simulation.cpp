@@ -63,17 +63,20 @@ int main(int argc, char* argv[])
 
     // The work loop issues a job, another after a solution, and has ended once disconnect()
     // returns. The thread sanitizer build fails here if disconnect() still races with the loop.
+    // It gets a client of its own: the solution submitted above is still pending in the first one,
+    // and whether the loop would count it separately from the one below depends on scheduling.
     std::atomic<unsigned> jobs{0};
-    client.setConnection(std::make_shared<dev::URI>("simulation://localhost:0", true));
-    client.onWorkReceived([&](dev::eth::WorkPackage&) { ++jobs; });
-    client.connect();
-    client.submitSolution(solution);
+    SimulateClient loopClient(0, 1.0f, "mainnet");
+    loopClient.setConnection(std::make_shared<dev::URI>("simulation://localhost:0", true));
+    loopClient.onWorkReceived([&](dev::eth::WorkPackage&) { ++jobs; });
+    loopClient.connect();
+    loopClient.submitSolution(solution);
     for (unsigned tries = 0; jobs < 2 && tries < 500; ++tries)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    client.disconnect();
+    loopClient.disconnect();
     const unsigned jobsAtDisconnect = jobs;
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    if (jobsAtDisconnect != 2 || jobs != 2 || client.isConnected())
+    if (jobsAtDisconnect != 2 || jobs != 2 || loopClient.isConnected())
     {
         std::cerr << "simulation work loop did not run and stop with the connection\n";
         return 1;
