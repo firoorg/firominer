@@ -302,7 +302,6 @@ bool MinerController::launch(const MiningConfig& config)
     reservation.close();
     m_apiPassword = QUuid::createUuid().toString(QUuid::Id128);
     m_rpcPassword = config.solo ? config.rpcPassword : QString();
-    m_config = config;
     m_launched.start();
     const auto args = arguments(config, m_port, m_apiPassword);
 #ifdef Q_OS_WIN
@@ -323,6 +322,9 @@ bool MinerController::launch(const MiningConfig& config)
     environment.insert(QStringLiteral("FIROMINER_SHUTDOWN_EVENT"), eventName);
     m_process.setProcessEnvironment(environment);
 #endif
+    // Kept for a restart. Stored only now that the launch cannot fail: complete() clears it,
+    // and a failed first launch never gets there.
+    m_config = config;
     m_stopping = false;
     m_hadStats = false;
     m_wasConnected = false;
