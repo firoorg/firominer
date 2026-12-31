@@ -409,6 +409,10 @@ private slots:
         // An automatic restart says so and drops the stopped miner's readings.
         window.setMiningState("Restarting");
         QVERIFY(window.findChild<QLabel*>("notice")->text().contains("Automatic restart"));
+        // No miner is running yet, so the overview does not claim to be starting or connecting.
+        QCOMPARE(window.findChild<QLabel*>("miningRuntime")->text(), QString::fromUtf8("Restarting…"));
+        QCOMPARE(window.findChild<QLabel*>("heroDetail")->text(), QString::fromUtf8("Restarting the miner…"));
+        QCOMPARE(window.findChild<QLabel*>("poolState")->text(), QString("Not connected"));
         QCOMPARE(window.findChild<QLabel*>("totalHashrate")->text(), QString("0.0"));
         QVERIFY(gpuCards(window).isEmpty());
         QCOMPARE(window.findChild<QPushButton*>("startMining")->text(), QString("Stop mining"));

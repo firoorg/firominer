@@ -2403,6 +2403,7 @@ void MainWindow::updateOverview()
         checking ? "Checking solo setup" :
         connected ? "Running " + durationText(runtimeSeconds_) :
         state == "Reconnecting" ? "Waiting for statistics" :
+        state == "Restarting" ? QString::fromUtf8("Restarting…") :
         state == "Stopping" ? QString::fromUtf8("Stopping…") : QString::fromUtf8("Starting up…"));
 
     const bool live = !stopped && !checking;
@@ -2444,6 +2445,8 @@ void MainWindow::updateOverview()
                 QString("Waiting for the miner's statistics. Retrying automatically."));
         else if (state == "Stopping")
             gpuCount_->setText(QString::fromUtf8("Stopping the miner…"));
+        else if (state == "Restarting")
+            gpuCount_->setText(QString::fromUtf8("Restarting the miner…"));
         else if (!hasReadings_ || !totalGpus_)
             gpuCount_->setText("Preparing your GPUs. Hashrate appears in a moment.");
         else
@@ -2473,7 +2476,7 @@ void MainWindow::updateOverview()
         poolState_->setStatus(connectionLost_ ? "Reconnecting" : "Waiting", Tone::Warning);
     else if (state == "Stopping")
         poolState_->setStatus("Disconnecting", Tone::Neutral);
-    else if (!stopped)
+    else if (!stopped && state != "Restarting")
         poolState_->setStatus("Connecting", Tone::Warning);
     else
         poolState_->setStatus("Not connected", Tone::Neutral);
