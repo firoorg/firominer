@@ -3,8 +3,8 @@ Firominer v1.7.0 adds a hung-GPU watchdog, restarts the miner from the desktop l
 ### Changes
 
 - Hung-GPU watchdog: firominer warns when a GPU has not finished a search batch for three minutes. With `--exit` it then exits, so a script or the launcher can restart it. A shutdown that `--exit` triggers after a mining error now returns exit code 5 instead of 0; a requested stop still returns 0.
-- The launcher starts the miner with `--exit` and restarts it after five seconds when it stops by itself, or stops answering, after it had been mining. After three restarts without a launch lasting 30 minutes, it leaves the miner stopped and reports the failure. A miner that fails before it has mined is not restarted, so a setup problem is reported straight away.
-- On a rig with more than one GPU, the third restart runs without `--exit`: a GPU that fails again is left idle while the other GPUs keep mining, and a notice says that it was the last restart. That GPU stays idle until mining is stopped and started again.
+- The launcher starts the miner with `--exit` and restarts it after five seconds when it stops by itself, or stops answering, after it had been mining. After three restarts without a launch lasting 30 minutes, it leaves the miner stopped and reports the failure. A miner that fails before it has mined at all since you started it is not restarted, so a setup problem is reported straight away.
+- On a rig with more than one GPU, the third restart runs without `--exit`: a GPU that fails again is left idle while the other GPUs keep mining, and a notice says that it was the last restart. The launcher does not restart the miner for that GPU again; stop and start mining to retry it.
 - CUDA compiles each block's FiroPoW kernel once and shares it between GPUs of the same compute capability, instead of compiling it once per GPU.
 - Solo mining polls the node every 500 ms by default, as documented, instead of every 1000 ms. Set `--farm-recheck` to change it.
 - Fixed data races in simulation and benchmark mode (`-Z`, `-M`).
