@@ -281,6 +281,7 @@ bool MinerController::start(const MiningConfig& config)
         return false;
     }
     m_hasMined = false;
+    m_multiGpu = false;
     m_restarts = 0;
     if (config.solo)
     {
@@ -303,7 +304,15 @@ bool MinerController::launch(const MiningConfig& config)
     m_apiPassword = QUuid::createUuid().toString(QUuid::Id128);
     m_rpcPassword = config.solo ? config.rpcPassword : QString();
     m_launched.start();
-    const auto args = arguments(config, m_port, m_apiPassword);
+    auto args = arguments(config, m_port, m_apiPassword);
+    // Nothing restarts the miner after its last restart. A rig with several GPUs then runs
+    // without --exit, so a GPU that fails again is left idle and the others keep mining.
+    // With one GPU there is nothing to keep mining, and stopping still reports the failure.
+    if (m_restarts == MaxRestarts && m_multiGpu)
+    {
+        args.removeOne(QStringLiteral("--exit"));
+        emit logLine(tr("Last automatic restart: if a GPU fails again, the other GPUs keep mining."));
+    }
 #ifdef Q_OS_WIN
     const auto eventName = QStringLiteral("Local\\FirominerStop-%1")
                                .arg(QUuid::createUuid().toString(QUuid::Id128));
@@ -629,6 +638,7 @@ void MinerController::readApi()
         const bool connected = stats.value("connection").toObject().value("connected").toBool();
         m_wasConnected = m_wasConnected || connected;
         m_hasMined = m_hasMined || (connected && hashrate);
+        m_multiGpu = devices.size() > 1;
         // Until its first pool or node connection the miner is connecting, not reconnecting.
         setState(!connected ? (m_wasConnected ? "Reconnecting" : "Connecting") :
             allPaused ? "Paused" : hashrate ? "Mining" : "Preparing GPUs");

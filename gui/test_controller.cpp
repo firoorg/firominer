@@ -617,6 +617,7 @@ private slots:
         QSignalSpy finished(&controller, &MinerController::finished);
         QSignalSpy states(&controller, &MinerController::stateChanged);
         // The fixture exits by itself, with code 0, each time it has reported mining statistics.
+        // It reports one GPU, so every restart keeps --exit: without it the fixture would stay up.
         QVERIFY(controller.start(configuration("/crash")));
         QTRY_VERIFY_WITH_TIMEOUT(states.contains({QString("Restarting")}), 7000);
         QVERIFY(controller.isRunning());
@@ -634,6 +635,31 @@ private slots:
         QCOMPARE(states.last().first().toString(), QString("Stopped"));
         QVERIFY(!controller.isRunning());
         QCOMPARE(failed.count(), 1);
+    }
+
+    void keepsARigMiningOnItsLastRestart()
+    {
+        MinerController controller;
+        QSignalSpy failed(&controller, &MinerController::failure);
+        QSignalSpy finished(&controller, &MinerController::finished);
+        QSignalSpy states(&controller, &MinerController::stateChanged);
+        QSignalSpy logs(&controller, &MinerController::logLine);
+        // The fixture reports two GPUs and, like a miner with one failing GPU, exits only
+        // when started with --exit.
+        QVERIFY(controller.start(configuration("/crash-rig")));
+        QTRY_COMPARE_WITH_TIMEOUT(states.count({QString("Restarting")}), 3, 45000);
+        // The third and last restart runs without --exit, so the miner stays up.
+        QTRY_COMPARE_WITH_TIMEOUT(states.last().first().toString(), QString("Mining"), 15000);
+        QTest::qWait(3000);
+        QVERIFY(controller.isRunning());
+        QCOMPARE(states.last().first().toString(), QString("Mining"));
+        QCOMPARE(states.count({QString("Restarting")}), 3);
+        QCOMPARE(logs.count({QString("Last automatic restart: if a GPU fails again, the other GPUs keep mining.")}), 1);
+        QVERIFY(failed.isEmpty());
+        QVERIFY(finished.isEmpty());
+        controller.stop();
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
+        QVERIFY(failed.isEmpty());
     }
 
     void restartsAMinerThatStopsAnswering()

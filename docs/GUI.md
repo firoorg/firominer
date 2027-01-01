@@ -85,7 +85,9 @@ not applicable; device numbers appear only with CUDA or OpenCL selected.
 If the miner stops by itself or stops answering after it had been mining, for
 example on a GPU error or a hung GPU, the launcher restarts it after five seconds
 and shows a notice with the time. After three restarts without a launch lasting 30 minutes, it leaves the
-miner stopped and reports the failure. A miner that fails before it has mined is
+miner stopped and reports the failure. On a rig with more than one GPU, the third
+restart instead leaves a GPU that fails again idle, so the other GPUs keep mining.
+A miner that fails before it has mined is
 not restarted, so a setup problem is reported straight away. The bundled miner
 stops itself when a GPU has made no progress for three minutes.
 

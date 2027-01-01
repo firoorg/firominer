@@ -33,6 +33,8 @@ int main(int argc, char** argv)
     const QString password = option("--api-password");
     const QString pool = option("-P");
     const QString mode = QUrl(pool).path();
+    // "/crash" fails like a GPU error: it ends the miner only when started with --exit.
+    const bool crashes = mode.startsWith("/crash") && args.contains("--exit");
     if (args.contains("--shutdown-event"))
         return 10; // Older Firominer versions reject this option.
     if (mode.startsWith("/external") && QDir::currentPath() != app.applicationDirPath())
@@ -137,6 +139,13 @@ int main(int argc, char** argv)
                             {"devices", QJsonArray{QJsonObject{{"mining", mining},
                                 {"hardware", QJsonObject{{"name", "Test GPU"},
                                     {"sensors", QJsonArray{61, 45, 120}}}}}}}};
+                        if (mode == "/crash-rig")
+                        {
+                            auto result = response["result"].toObject();
+                            const auto gpu = result["devices"].toArray().first();
+                            result["devices"] = QJsonArray{gpu, gpu};
+                            response["result"] = result;
+                        }
                         if (mode == "/incomplete")
                             response["result"] = QJsonObject{{"mining", mining}};
                     }
@@ -149,7 +158,7 @@ int main(int argc, char** argv)
                     else
                         socket->write(data);
                     // Code 0, as an older miner exits after a GPU error: the code must not decide.
-                    if (mode == "/crash" && response.contains("result"))
+                    if (crashes && response.contains("result"))
                         QTimer::singleShot(250, socket, [] { QCoreApplication::exit(0); });
                     if (mode.startsWith("/lost-api") && response.contains("result"))
                         QTimer::singleShot(20, socket, [socket, &server] {

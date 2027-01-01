@@ -100,7 +100,7 @@ if(BUILD_TESTING)
     endif()
     set_tests_properties(gui-controller gui-window PROPERTIES
         ENVIRONMENT "${gui_test_environment}")
-    set_tests_properties(gui-controller PROPERTIES TIMEOUT 180)
+    set_tests_properties(gui-controller PROPERTIES TIMEOUT 240)
     set_tests_properties(gui-window PROPERTIES TIMEOUT 60)
     foreach(scale 1.25 1.5 2)
         add_test(NAME gui-layout-${scale} COMMAND test-window layoutAtDifferentSizes)
