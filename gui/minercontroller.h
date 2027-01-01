@@ -47,6 +47,7 @@ signals:
     void stateChanged(const QString& state);
     void logLine(const QString& line);
     void failure(const QString& message);
+    void notice(const QString& message); //!< Something the user should see that is not a failure.
     void finished();
     void nodeChecked(bool ready, const QString& message);
 
@@ -92,6 +93,7 @@ private:
     bool m_hadStats = false;
     bool m_wasConnected = false; //!< The miner has reported its pool or node connected this launch.
     bool m_hasMined = false; //!< The miner has hashed since the user started it, so its setup works.
+    bool m_multiGpu = false; //!< The miner last reported more than one GPU.
     int m_restarts = 0; //!< Automatic restarts since the user's start or the last long-lived launch.
     bool m_discardLogLine = false;
 #ifdef Q_OS_WIN

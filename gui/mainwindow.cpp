@@ -1507,6 +1507,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), controller_(this)
     connect(&controller_, &MinerController::stateChanged, this, &MainWindow::setMiningState);
     connect(&controller_, &MinerController::logLine, this, &MainWindow::appendActivity);
     connect(&controller_, &MinerController::failure, this, &MainWindow::showFailure);
+    connect(&controller_, &MinerController::notice, this, [this](const QString& message) {
+        showNotice(message, "warning");
+        appendActivity(message);
+    });
     connect(&controller_, &MinerController::nodeChecked, this, [this](bool, const QString& message) {
         nodeStatus_->setText(message);
         statusBar()->showMessage(message, 8000);
