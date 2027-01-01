@@ -311,7 +311,7 @@ bool MinerController::launch(const MiningConfig& config)
     if (m_restarts == MaxRestarts && m_multiGpu)
     {
         args.removeOne(QStringLiteral("--exit"));
-        emit logLine(tr("Last automatic restart: if a GPU fails again, the other GPUs keep mining."));
+        emit notice(tr("Last automatic restart: if a GPU fails again, it stays idle while the other GPUs keep mining, and the miner is not restarted for it."));
     }
 #ifdef Q_OS_WIN
     const auto eventName = QStringLiteral("Local\\FirominerStop-%1")

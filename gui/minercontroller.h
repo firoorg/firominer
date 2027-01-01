@@ -47,6 +47,7 @@ signals:
     void stateChanged(const QString& state);
     void logLine(const QString& line);
     void failure(const QString& message);
+    void notice(const QString& message); //!< Something the user should see that is not a failure.
     void finished();
     void nodeChecked(bool ready, const QString& message);
 
